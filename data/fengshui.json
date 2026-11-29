@@ -1,0 +1,86 @@
+{
+  "titulo": "Feng Shui — orientación educativa Vimana",
+  "aviso": "Consejos tradicionales orientativos. No sustituyen criterio profesional de arquitectura o salud.",
+  "bagua": [
+    {
+      "area": "Carrera / Camino",
+      "direccion": "Norte",
+      "elemento": "Agua",
+      "consejo": "Mantén la entrada despejada; un espejo pequeño o imagen de agua en movimiento (sin exceso) refuerza el flujo."
+    },
+    {
+      "area": "Sabiduría / Conocimiento",
+      "direccion": "Noreste",
+      "elemento": "Tierra",
+      "consejo": "Rincón de estudio limpio, libros o un cristal; evita desorden mental visual."
+    },
+    {
+      "area": "Familia / Salud",
+      "direccion": "Este",
+      "elemento": "Madera",
+      "consejo": "Plantas sanas, luz natural; repara lo roto que simbolice vínculos."
+    },
+    {
+      "area": "Prosperidad",
+      "direccion": "Sureste",
+      "elemento": "Madera",
+      "consejo": "Orden y vitalidad; evita basura o objetos estancados en esta zona."
+    },
+    {
+      "area": "Reconocimiento",
+      "direccion": "Sur",
+      "elemento": "Fuego",
+      "consejo": "Iluminación cálida, arte que te inspire; no satures con rojo intenso."
+    },
+    {
+      "area": "Amor / Pareja",
+      "direccion": "Suroeste",
+      "elemento": "Tierra",
+      "consejo": "Pares de objetos, suavidad; evita espejos de frente a la cama."
+    },
+    {
+      "area": "Creatividad / Hijos",
+      "direccion": "Oeste",
+      "elemento": "Metal",
+      "consejo": "Espacio para crear; metal suave o blanco/gris claro."
+    },
+    {
+      "area": "Protectores / Viajes",
+      "direccion": "Noroeste",
+      "elemento": "Metal",
+      "consejo": "Orden y apoyo; lugar simbólico de guías o mentores."
+    },
+    {
+      "area": "Centro / Salud global",
+      "direccion": "Centro",
+      "elemento": "Tierra",
+      "consejo": "El corazón del hogar libre de obstáculos; tierra, beige, estabilidad."
+    }
+  ],
+  "consejos_rapidos": [
+    {
+      "tema": "entrada",
+      "texto": "La puerta principal debe abrir con facilidad y dar la bienvenida: luz, limpieza y un camino claro."
+    },
+    {
+      "tema": "dormitorio",
+      "texto": "Cama con acceso por ambos lados, cabecero firme, sin espejo que refleje la cama al dormir."
+    },
+    {
+      "tema": "cocina",
+      "texto": "Fuego (hornilla) y agua (fregadero) no deben enfrentarse de forma agresiva; separa o suaviza con madera/planta."
+    },
+    {
+      "tema": "desorden",
+      "texto": "El desorden estanca la energía (qi). Empieza por un rincón: menos objetos, más respiración."
+    },
+    {
+      "tema": "plantas",
+      "texto": "Plantas vivas y sanas elevan el qi; evita plantas secas o artificiales en exceso en zonas de descanso."
+    },
+    {
+      "tema": "baño",
+      "texto": "Mantén la tapa del inodoro bajada y la puerta cerrada cuando no se use; ventilación y limpieza."
+    }
+  ]
+}
