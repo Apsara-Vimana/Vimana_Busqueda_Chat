@@ -1197,10 +1197,44 @@
           var audio = document.createElement('audio');
           audio.controls = true;
           audio.preload = 'none';
+          audio.setAttribute('playsinline', '');
           audio.src = t.audio || '';
           audio.style.cssText = 'width:100%;height:36px;';
+          var note = document.createElement('div');
+          note.style.cssText = 'font-size:11px;color:#a33;margin-top:3px;display:none;';
+          var triedProxy = false;
+          // Si el enlace directo falla, reintenta por el proxy del servidor; si también falla, avisa
+          audio.addEventListener('error', function () {
+            if (!triedProxy && t.audio) {
+              triedProxy = true;
+              audio.src = toProxyAudio(t.audio);
+              audio.load();
+            } else {
+              note.textContent = 'Pista no disponible ahora · prueba otra de la lista';
+              note.style.display = 'block';
+            }
+          });
+          // Una sola pista sonando a la vez
+          audio.addEventListener('play', function () {
+            var all = conversation.querySelectorAll('.vimana-tracks audio');
+            for (var k = 0; k < all.length; k++) {
+              if (all[k] !== audio) all[k].pause();
+            }
+            var dockAudio = document.getElementById('playerAudio');
+            if (dockAudio && !dockAudio.paused) dockAudio.pause();
+          });
           card.appendChild(title);
           card.appendChild(audio);
+          card.appendChild(note);
+          if (t.shareurl) {
+            var cc = document.createElement('a');
+            cc.href = t.shareurl;
+            cc.target = '_blank';
+            cc.rel = 'noopener noreferrer';
+            cc.textContent = 'Jamendo · CC';
+            cc.style.cssText = 'font-size:10px;opacity:.7;';
+            card.appendChild(cc);
+          }
           trackBox.appendChild(card);
         });
         col.appendChild(trackBox);

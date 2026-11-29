@@ -1,12 +1,21 @@
 # SearXNG JSON para Apsara Vimana (instancias 1, 2 o 3)
-use_default_settings: true
+# Sin Google (ni Startpage, que usa resultados de Google). Solo motores independientes/rápidos.
+use_default_settings:
+  engines:
+    keep_only:
+      - duckduckgo
+      - bing
+      - brave
+      - mojeek
+      - wikipedia
+      - yahoo
 
 general:
   instance_name: "Apsara Vimana SearXNG"
   debug: false
 
 server:
-  secret_key: "cambia-esta-clave-en-cada-instancia-apsara-searxng-2026"
+  # secret_key NO va en el repo: SearXNG la toma de la variable SEARXNG_SECRET (definida en Render).
   limiter: false
   image_proxy: false
   method: "GET"
@@ -19,27 +28,33 @@ search:
     - html
     - json
 
+# Tiempos cortos: en Render free un motor lento no debe frenar toda la respuesta
+outgoing:
+  request_timeout: 4.0
+  max_request_timeout: 8.0
+  pool_connections: 20
+  pool_maxsize: 10
+  enable_http2: true
+
 ui:
   static_use_hash: true
 
 engines:
-  - name: google
-    engine: google
-    shortcut: g
-    disabled: false
-  - name: bing
-    engine: bing
-    shortcut: b
-    disabled: false
   - name: duckduckgo
-    engine: duckduckgo
-    shortcut: ddg
     disabled: false
+    weight: 1.2
+  - name: bing
+    disabled: false
+    weight: 1.0
+  - name: brave
+    disabled: false
+    weight: 1.1
+  - name: mojeek
+    disabled: false
+    weight: 0.8
   - name: wikipedia
-    engine: wikipedia
-    shortcut: wp
     disabled: false
+    weight: 1.0
   - name: yahoo
-    engine: yahoo
-    shortcut: yh
     disabled: false
+    weight: 0.8
