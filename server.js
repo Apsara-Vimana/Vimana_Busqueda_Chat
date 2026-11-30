@@ -22,6 +22,10 @@ function searxBase() {
 
 function isAllowedAudioHost(hostname) {
   const h = String(hostname || '').toLowerCase();
+  // Jamendo CDN (audio streaming)
+  if (h === 'jamendo.com' || h.endsWith('.jamendo.com')) return true;
+  if (h.includes('jamendo')) return true;
+  if (h === 'archive.org' || h.endsWith('.archive.org')) return true;
   const allow = [
     'vimana.rf.gd',
     'www.vimana.rf.gd',
@@ -114,9 +118,9 @@ app.get('/api/audio', async (req, res) => {
     const headers = {
       'User-Agent':
         'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-      Accept: '*/*',
-      Referer: target.origin + '/',
-      Origin: target.origin,
+      Accept: 'audio/mpeg,audio/*,*/*',
+      Referer: target.hostname.includes('jamendo') ? 'https://www.jamendo.com/' : (target.origin + '/'),
+      Origin: target.hostname.includes('jamendo') ? 'https://www.jamendo.com' : target.origin,
     };
     if (req.headers.range) headers.Range = req.headers.range;
 
