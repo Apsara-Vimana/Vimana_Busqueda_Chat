@@ -423,10 +423,17 @@
           (t.name || 'Pista') + ' <span style="font-weight:400;opacity:0.8;">· ' + (t.artist || '') + '</span></div>';
         var audio = document.createElement('audio');
         audio.controls = true;
-        audio.preload = 'none';
-        audio.src = t.audio || '';
+        audio.preload = 'metadata';
+        audio.setAttribute('playsinline', '');
+        audio.src = t.audio ? toProxyAudio(t.audio) : '';
         audio.style.width = '100%';
         audio.style.height = '36px';
+        audio.addEventListener('error', function () {
+          if (t.audio && String(audio.src).indexOf('/api/audio') === 0) {
+            audio.src = t.audio;
+            audio.load();
+          }
+        });
         card.appendChild(audio);
         trackBox.appendChild(card);
       });
@@ -1196,18 +1203,19 @@
           title.textContent = (t.name || 'Pista') + (t.artist ? ' · ' + t.artist : '');
           var audio = document.createElement('audio');
           audio.controls = true;
-          audio.preload = 'none';
+          audio.preload = 'metadata';
           audio.setAttribute('playsinline', '');
-          audio.src = t.audio || '';
+          // Siempre vía proxy del servidor (Jamendo + vimana.rf.gd sin CORS)
+          audio.src = t.audio ? toProxyAudio(t.audio) : '';
           audio.style.cssText = 'width:100%;height:36px;';
           var note = document.createElement('div');
           note.style.cssText = 'font-size:11px;color:#a33;margin-top:3px;display:none;';
-          var triedProxy = false;
-          // Si el enlace directo falla, reintenta por el proxy del servidor; si también falla, avisa
+          var triedDirect = false;
           audio.addEventListener('error', function () {
-            if (!triedProxy && t.audio) {
-              triedProxy = true;
-              audio.src = toProxyAudio(t.audio);
+            // Si el proxy falla, un intento con URL directa (algunos CDN)
+            if (!triedDirect && t.audio && audio.src.indexOf('/api/audio') === 0) {
+              triedDirect = true;
+              audio.src = t.audio;
               audio.load();
             } else {
               note.textContent = 'Pista no disponible ahora · prueba otra de la lista';
@@ -1768,7 +1776,7 @@
         if (getTextForExport()) {
           botBubble({
             reply: '¿En qué formato quieres la descarga?',
-            options: ['descargar word', 'descargar txt', 'descargar excel', 'descargar powerpoint', 'ayuda'],
+            options: ['descargar word', 'descargar txt', 'descargar excel',  'ayuda'],
           });
         } else {
           botBubble({ reply: 'Aún no hay mensaje para exportar. Genera el contenido y luego pide la descarga.', options: ['ayuda'] });
@@ -1885,7 +1893,7 @@
     }
     despertarSearx();
     /* Repetir cada 12 min si la pestaña sigue abierta */
-    setInterval(despertarSearx, 12 * 60 * 1000);
+    setInterval(despertarSearx, 20 * 60 * 1000);
 
     setInterval(function () {
       if (document.visibilityState === 'visible') {

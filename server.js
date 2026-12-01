@@ -65,12 +65,12 @@ async function wakeSearx() {
   const base = searxBase();
   if (!base) return { ok: false, reason: 'no SEARXNG_URL' };
   const ctrl = new AbortController();
-  const t = setTimeout(() => ctrl.abort(), 4000);
+  const t = setTimeout(() => ctrl.abort(), 25000);
   try {
-    const r = await fetch(base + '/', {
+    const r = await fetch(base + '/search?q=om&format=json', {
       signal: ctrl.signal,
       redirect: 'follow',
-      headers: { 'User-Agent': 'ApsaraVimana-Wake/1.0' },
+      headers: { 'User-Agent': 'ApsaraVimana-Wake/1.0', Accept: 'application/json' },
     });
     return { ok: r.ok || r.status < 500, status: r.status, url: base };
   } catch (e) {
