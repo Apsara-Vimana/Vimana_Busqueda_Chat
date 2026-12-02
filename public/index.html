@@ -836,9 +836,34 @@
     function rememberExportText(text) {
       var s = String(text || '').trim();
       if (!s || isMetaBotReply(s)) return;
-      // Solo el último mensaje útil (no toda la plática)
       lastBotText = s;
       exportBuffer = s;
+    }
+
+    function normExport(s) {
+      return String(s || '')
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '');
+    }
+
+    /** Todos los mensajes del chat (usuario + Apsara), en orden */
+    function getFullChatTranscript() {
+      var parts = [];
+      try {
+        var nodes = conversation.querySelectorAll('.msg');
+        for (var i = 0; i < nodes.length; i++) {
+          var el = nodes[i];
+          var isUser = el.classList.contains('user');
+          var textEl = el.querySelector('.bubble') || el;
+          var tx = (textEl.innerText || textEl.textContent || '').trim();
+          if (!tx || tx.length < 2) continue;
+          if (!isUser && isMetaBotReply(tx)) continue;
+          var who = isUser ? 'Tú' : 'Apsara';
+          parts.push(who + ':\n' + tx);
+        }
+      } catch (e) {}
+      return parts.join('\n\n————————\n\n').trim();
     }
 
     function getAllBotTexts() {
@@ -847,10 +872,44 @@
         var bubbles = conversation.querySelectorAll('.msg.bot .bubble');
         for (var i = 0; i < bubbles.length; i++) {
           var tx = (bubbles[i].innerText || bubbles[i].textContent || '').trim();
-          if (tx && !isMetaBotReply(tx) && tx.length > 40) out.push(tx);
+          if (tx && !isMetaBotReply(tx) && tx.length > 20) out.push(tx);
         }
       } catch (e) {}
       return out;
+    }
+
+    /**
+     * Exporta desde la primera burbuja que contenga fromPhrase
+     * hasta el final (o hasta toPhrase si se indica).
+     */
+    function getChatFromPhrase(fromPhrase, toPhrase) {
+      var fromN = normExport(fromPhrase);
+      var toN = normExport(toPhrase);
+      if (!fromN || fromN.length < 3) return '';
+      var nodes = conversation.querySelectorAll('.msg');
+      var collecting = false;
+      var parts = [];
+      for (var i = 0; i < nodes.length; i++) {
+        var el = nodes[i];
+        var isUser = el.classList.contains('user');
+        var textEl = el.querySelector('.bubble') || el;
+        var tx = (textEl.innerText || textEl.textContent || '').trim();
+        if (!tx) continue;
+        if (!isUser && isMetaBotReply(tx)) continue;
+        var low = normExport(tx);
+        if (!collecting) {
+          if (low.indexOf(fromN) >= 0) collecting = true;
+          else continue;
+        }
+        if (collecting) {
+          if (toN && toN.length >= 3 && low.indexOf(toN) >= 0 && parts.length > 0) {
+            parts.push((isUser ? 'Tú' : 'Apsara') + ':\n' + tx);
+            break;
+          }
+          parts.push((isUser ? 'Tú' : 'Apsara') + ':\n' + tx);
+        }
+      }
+      return parts.join('\n\n————————\n\n').trim();
     }
 
     function findTextByTopic(topic) {
@@ -903,9 +962,24 @@
         .trim();
     }
 
-    function getTextForExport(topicHint) {
-      if (topicHint) {
-        var byTopic = findTextByTopic(topicHint);
+    /**
+     * opts: { fullChat, fromPhrase, toPhrase, topicHint }
+     * Prioridad: tramo desde frase → chat completo → tema → último mensaje
+     */
+    function getTextForExport(opts) {
+      opts = opts || {};
+      if (typeof opts === 'string') opts = { topicHint: opts };
+
+      if (opts.fromPhrase && String(opts.fromPhrase).trim().length >= 3) {
+        var ranged = getChatFromPhrase(opts.fromPhrase, opts.toPhrase || '');
+        if (ranged && ranged.length > 10) return ranged;
+      }
+      if (opts.fullChat) {
+        var full = getFullChatTranscript();
+        if (full && full.length > 10) return full;
+      }
+      if (opts.topicHint) {
+        var byTopic = findTextByTopic(opts.topicHint);
         if (byTopic) return byTopic;
       }
       if (lastBotText && !isMetaBotReply(lastBotText)) return lastBotText.trim();
@@ -1623,20 +1697,34 @@
       var qn = q.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
       // —— Descargas (cliente): siempre el contenido real, nunca el aviso "Listo:…" ——
-      function doDownload(fmt, topicHint, fromPhrase, toPhrase) {
-        var body = getTextForExport(topicHint);
-        if (fromPhrase) body = sliceFromTo(body || getTextForExport(), fromPhrase, toPhrase);
+      function doDownload(fmt, exportOpts) {
+        exportOpts = exportOpts || {};
+        var body = getTextForExport(exportOpts);
         body = cleanTextForExport(body);
         if (!body || body.length < 5) {
           botBubble({
-            reply: 'No hay texto para exportar. Primero pide el tema en el chat y luego escribe: copiar en word y dame la descarga.',
-            options: ['ayuda'],
+            reply:
+              'No hay texto para exportar.\n\n' +
+              'Puedes pedir:\n' +
+              '• descargar word — último mensaje\n' +
+              '• descargar todo el chat en word — conversación completa\n' +
+              '• copia desde «frase» hasta el final en word — desde un punto del chat',
+            options: ['descargar word', 'descargar todo el chat en word', 'ayuda'],
           });
           return false;
         }
         var fname = 'apsara-vimana';
-        if (topicHint) {
-          fname = String(topicHint)
+        if (exportOpts.fullChat) fname = 'apsara-chat-completo';
+        else if (exportOpts.fromPhrase) {
+          fname = String(exportOpts.fromPhrase)
+            .toLowerCase()
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .replace(/[^a-z0-9]+/g, '_')
+            .replace(/^_|_$/g, '')
+            .slice(0, 36) || 'apsara-tramo';
+        } else if (exportOpts.topicHint) {
+          fname = String(exportOpts.topicHint)
             .toLowerCase()
             .normalize('NFD')
             .replace(/[\u0300-\u036f]/g, '')
@@ -1671,7 +1759,8 @@
         }
         if (ok) {
           botBubble({
-            reply: 'Listo: archivo ' + (fmt === 'word' ? 'Word (.doc)' : fmt) + ' descargado con el texto solicitado.',
+            reply: 'Listo: archivo ' + (fmt === 'word' ? 'Word (.doc)' : fmt === 'txt' ? 'TXT' : fmt === 'excel' ? 'Excel/CSV' : fmt) + ' listo (' + Math.min(body.length, 99999) + ' caracteres).',
+
             options: ['ayuda', 'limpiar'],
           });
         } else {
@@ -1738,45 +1827,81 @@
       ) wantFmt = 'ppt';
 
       if (wantFmt) {
-        // YOCO: descarga = solo cliente, NUNCA IA / SearXNG / timeout
+        // Cliente: último mensaje | chat completo | tramo desde frase
+        var fullChat =
+          /\b(todo el chat|toda la conversacion|toda la conversación|chat completo|exportar (el )?chat|descargar (el )?chat|copia (todo )?el chat|copiar (todo )?el chat|toda la platica|toda la plática)\b/.test(
+            qn
+          );
+        var fromP = '';
+        var toP = '';
+        // "desde X hasta el final" / "desde X hasta Y" / "copia desde X"
+        var mFromEnd = q.match(
+          /\bdesde\s+[«"']?(.+?)[»"']?\s+hasta\s+(el\s+final|final|el\s+final\s+de\s+la\s+conversaci[oó]n)\b/i
+        );
+        var mFromTo = q.match(/\bdesde\s+[«"']?(.+?)[»"']?\s+hasta\s+[«"']?(.+?)[»"']?\s*$/i);
+        var mFromOnly = q.match(
+          /\b(?:copia|copiar|exporta|exportar|descarga|descargar)\s+desde\s+[«"']?(.+?)[»"']?(?:\s+hasta\s+el\s+final)?\s*$/i
+        );
+        if (mFromEnd) {
+          fromP = (mFromEnd[1] || '').trim();
+          toP = '';
+        } else if (mFromTo && !/el\s+final/i.test(mFromTo[2] || '')) {
+          fromP = (mFromTo[1] || '').trim();
+          toP = (mFromTo[2] || '').trim();
+        } else if (mFromOnly) {
+          fromP = (mFromOnly[1] || '').trim();
+          toP = '';
+        }
+        // limpiar "en word" residual del tramo
+        fromP = fromP
+          .replace(/\s+(en\s+)?(word|excel|txt|archivo).*$/i, '')
+          .replace(/\s+y\s+dame.*$/i, '')
+          .trim();
+        toP = toP
+          .replace(/\s+(en\s+)?(word|excel|txt|archivo).*$/i, '')
+          .trim();
+
         var topicHint = stripDownloadIntent(q);
-        // "todo / toda la respuesta / el texto" = último mensaje del chat
-        if (/\b(todo|toda|el texto|la respuesta|este texto|esta respuesta|lo de arriba|lo anterior)\b/i.test(qn)) {
+        if (fullChat || fromP) topicHint = '';
+        if (/\b(todo|toda|el texto|la respuesta|este texto|esta respuesta|lo de arriba|lo anterior)\b/i.test(qn) && !fullChat && !fromP) {
           topicHint = '';
         }
-        // ruido residual tras strip
-        if (topicHint && /^(en|un|una|el|la|los|las|de|del|y|a|al|me|lo)$/i.test(topicHint.trim())) {
+        if (topicHint && /^(en|un|una|el|la|los|las|de|del|y|a|al|me|lo|hasta|final|conversacion|conversación)$/i.test(topicHint.trim())) {
           topicHint = '';
         }
-        var mFrom = qn.match(/\bdesde\s+[«"']?(.+?)[»"']?\s+hasta\s+[«"']?(.+?)[»"']?\s*$/);
-        var fromP = mFrom ? mFrom[1] : '';
-        var toP = mFrom ? mFrom[2] : '';
 
-        var local = '';
-        if (topicHint && topicHint.length >= 4) {
-          local = findTextByTopic(topicHint);
-        }
-        if (!local) local = getTextForExport();
+        var exportOpts = {
+          fullChat: fullChat,
+          fromPhrase: fromP,
+          toPhrase: toP,
+          topicHint: topicHint,
+        };
 
-        // Siempre intentar descarga local si hay texto en pantalla
-        if (local || getTextForExport()) {
-          doDownload(wantFmt, local ? topicHint : '', fromP, toP);
+        if (getTextForExport(exportOpts) || getTextForExport({ fullChat: true }) || getTextForExport()) {
+          doDownload(wantFmt, exportOpts);
           return;
         }
         botBubble({
-          reply: 'Aún no hay un mensaje de Apsara para exportar. Escribe primero el tema y, cuando esté en pantalla, di: copiar en word y dame la descarga.',
+          reply:
+            'Aún no hay texto en el chat para exportar. Escribe primero el tema y, cuando esté en pantalla, pide la descarga.',
           options: ['ayuda'],
         });
         return;
-      } else if (
+      }       } else if (
         /^(dame la descarga|descarga el chat|exportar chat|descargar|descarga|exportar)$/.test(qn.trim()) ||
-        (/dame la descarga|quiero la descarga|exportar (el )?chat/.test(qn) &&
+        (/dame la descarga|quiero la descarga|exportar (el )?chat|todo el chat/.test(qn) &&
           !/(word|excel|csv|txt|ppt|powerpoint)/.test(qn))
       ) {
-        if (getTextForExport()) {
+        var wantFull = /\b(chat|todo|conversacion|conversación|platica|plática)\b/.test(qn);
+        if (getTextForExport(wantFull ? { fullChat: true } : {}) || getTextForExport()) {
           botBubble({
-            reply: '¿En qué formato quieres la descarga?',
-            options: ['descargar word', 'descargar txt', 'descargar excel',  'ayuda'],
+            reply:
+              wantFull
+                ? '¿En qué formato quieres **todo el chat**?'
+                : '¿En qué formato quieres la descarga?\n\nTambién puedes: *descargar todo el chat en word* o *copia desde … hasta el final en word*.',
+            options: wantFull
+              ? ['descargar todo el chat en word', 'descargar todo el chat en txt', 'ayuda']
+              : ['descargar word', 'descargar txt', 'descargar excel', 'descargar todo el chat en word', 'ayuda'],
           });
         } else {
           botBubble({ reply: 'Aún no hay mensaje para exportar. Genera el contenido y luego pide la descarga.', options: ['ayuda'] });
@@ -1851,7 +1976,7 @@
             var _top = window.__vimanaPendingTopic || '';
             window.__vimanaPendingDownload = null;
             window.__vimanaPendingTopic = '';
-            setTimeout(function () { doDownload(_fmt, _top); }, 120);
+            setTimeout(function () { doDownload(_fmt, { topicHint: _top || '' }); }, 120);
           }
         } else if (res.error && res.error.name === 'AbortError') {
           showNetworkMsg('timeout');
