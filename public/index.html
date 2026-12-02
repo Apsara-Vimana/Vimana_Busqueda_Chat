@@ -993,47 +993,119 @@
 
     // —— Voz del navegador (gratis, sin servidor) ——
     var voiceOn = false;
-        function speakText(text) {
+
+    function cleanForSpeech(text) {
+      return String(text || '')
+        .replace(/\*\*/g, '')
+        .replace(/[_`#]/g, '')
+        .replace(/https?:\/\/\S+/g, '')
+        .replace(/————————/g, '. ')
+        .replace(/\n+/g, '. ')
+        .replace(/\s{2,}/g, ' ')
+        .trim();
+    }
+
+    /** force=true: lee aunque el botón 🔇 esté apagado (pedido explícito del usuario) */
+    function speakText(text, force) {
       try {
-        if (!voiceOn) return;
+        if (!force && !voiceOn) return false;
         if (!window.speechSynthesis) {
           console.warn('speechSynthesis no disponible');
-          return;
+          return false;
         }
-        var clean = String(text || '')
-          .replace(/\*\*/g, '')
-          .replace(/[_`#]/g, '')
-          .replace(/https?:\/\/\S+/g, '')
-          .replace(/\n+/g, '. ')
-          .trim();
-        if (!clean || clean.length < 2) return;
+        var clean = cleanForSpeech(text);
+        if (!clean || clean.length < 2) return false;
+
+        // Activar icono si el usuario pidió lectura en voz alta
+        if (force) {
+          voiceOn = true;
+          if (voiceToggle) voiceToggle.textContent = '🔊';
+        }
+
         window.speechSynthesis.cancel();
-        var u = new SpeechSynthesisUtterance(clean.slice(0, 800));
-        u.lang = 'es-ES';
-        u.rate = 1;
-        u.pitch = 1;
-        var pickVoice = function () {
-          var voices = window.speechSynthesis.getVoices() || [];
-          var es = voices.filter(function (v) {
-            return (v.lang || '').toLowerCase().indexOf('es') === 0;
-          });
-          if (es.length) u.voice = es[0];
+
+        // Dividir en trozos (límite práctico de muchos motores TTS)
+        var chunks = [];
+        var max = 900;
+        var rest = clean;
+        while (rest.length > 0) {
+          if (rest.length <= max) {
+            chunks.push(rest);
+            break;
+          }
+          var cut = rest.lastIndexOf('. ', max);
+          if (cut < max * 0.4) cut = rest.lastIndexOf(' ', max);
+          if (cut < 1) cut = max;
+          chunks.push(rest.slice(0, cut + 1).trim());
+          rest = rest.slice(cut + 1).trim();
+        }
+        if (!chunks.length) return false;
+
+        var voices = window.speechSynthesis.getVoices() || [];
+        var esVoice = null;
+        for (var i = 0; i < voices.length; i++) {
+          if ((voices[i].lang || '').toLowerCase().indexOf('es') === 0) {
+            esVoice = voices[i];
+            break;
+          }
+        }
+
+        var speakChunk = function (idx) {
+          if (idx >= chunks.length) return;
+          var u = new SpeechSynthesisUtterance(chunks[idx]);
+          u.lang = 'es-ES';
+          u.rate = 1;
+          u.pitch = 1;
+          if (esVoice) u.voice = esVoice;
+          u.onend = function () {
+            speakChunk(idx + 1);
+          };
           window.speechSynthesis.speak(u);
         };
-        var voices = window.speechSynthesis.getVoices();
-        if (!voices || !voices.length) {
+
+        var start = function () {
+          voices = window.speechSynthesis.getVoices() || [];
+          esVoice = null;
+          for (var j = 0; j < voices.length; j++) {
+            if ((voices[j].lang || '').toLowerCase().indexOf('es') === 0) {
+              esVoice = voices[j];
+              break;
+            }
+          }
+          speakChunk(0);
+        };
+
+        if (!voices.length) {
           window.speechSynthesis.onvoiceschanged = function () {
             window.speechSynthesis.onvoiceschanged = null;
-            pickVoice();
+            start();
           };
-          // algunos navegadores cargan voces con retraso
-          setTimeout(pickVoice, 250);
+          setTimeout(start, 300);
         } else {
-          pickVoice();
+          start();
         }
+        return true;
       } catch (e) {
         console.warn('voz', e);
+        return false;
       }
+    }
+
+    function stopSpeech() {
+      try {
+        if (window.speechSynthesis) window.speechSynthesis.cancel();
+      } catch (e) {}
+    }
+
+    /** Detecta pedido de lectura en voz alta (cliente, sin IA) */
+    function isReadAloudCommand(qn, q) {
+      var s = String(qn || '');
+      return (
+        /\b(lee|leer|lectura|lee me|leeme|léeme|leelo|léelo|lealo|léalo)\b/.test(s) &&
+        /\b(alta\s*voz|en\s*voz\s*alta|voz\s*alta|audio|parlante|altavoz|escuchar|reproduce|reproducir)\b/.test(s)
+      ) ||
+        /\b(leer\s+en\s+voz|lectura\s+en\s+voz|pon(me)?\s+(el\s+)?audio|activa(r)?\s+(la\s+)?voz)\b/.test(s) ||
+        /^(lee|leer)$/.test(s.trim());
     }
 
 
@@ -1707,6 +1779,50 @@
       message.style.height = 'auto';
 
       var qn = q.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+      // —— Lectura en voz alta (cliente: no llamar a la IA) ——
+      if (
+        /^(calla|silencio|para de hablar|deja de leer|stop audio|detener voz|para el audio)$/i.test(qn.trim()) ||
+        /\b(para de leer|deja de hablar|callate|cállate)\b/.test(qn)
+      ) {
+        stopSpeech();
+        botBubble({
+          reply: 'Listo, silencio. 🔇',
+          options: ['ayuda', 'limpiar'],
+        });
+        return;
+      }
+      if (isReadAloudCommand(qn, q)) {
+        var fromP = '';
+        var mFrom = q.match(/\bdesde\s+[«"']?(.+?)[»"']?(?:\s+hasta\s+(el\s+final|final))?/i);
+        if (mFrom) fromP = (mFrom[1] || '').replace(/\s+(en\s+)?(alta\s*voz|voz\s*alta|audio).*$/i, '').trim();
+        var full =
+          /\b(todo|toda|completo|completa|desde\s+aqui|desde\s+aquí|hasta\s+el\s+final|chat)\b/.test(qn);
+        var text = '';
+        if (fromP && fromP.length >= 3) {
+          text = getChatFromPhrase(fromP, '') || getTextForExport({ fromPhrase: fromP });
+        } else if (full) {
+          text = getFullChatTranscript() || getTextForExport({ fullChat: true });
+        } else {
+          text = getTextForExport() || lastBotText || '';
+        }
+        text = cleanTextForExport(text);
+        if (!text || text.length < 5) {
+          botBubble({
+            reply: 'Aún no hay texto en pantalla para leer. Escribe primero un tema y luego pide: *lee en alta voz*.',
+            options: ['ayuda'],
+          });
+          return;
+        }
+        var ok = speakText(text, true);
+        botBubble({
+          reply: ok
+            ? '🔊 Leyendo en voz alta…\n\n_(Usa el botón 🔊/🔇 de la barra o escribe *silencio* para detener.)_'
+            : 'Tu navegador no permite voz ahora. Prueba Chrome o Edge, o el botón 🔊 de la barra.',
+          options: ['silencio', 'lee en alta voz', 'ayuda'],
+        });
+        return;
+      }
 
       // —— Descargas (cliente): siempre el contenido real, nunca el aviso "Listo:…" ——
       function doDownload(fmt, exportOpts) {
