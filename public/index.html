@@ -261,11 +261,14 @@
     }
     #voiceToggle { background: #eee; }
     #send {
-      width: 2.5rem; height: 2.5rem; border: 0; border-radius: 50%;
+      width: 2.75rem; height: 2.75rem; min-width: 44px; min-height: 44px; border: 0; border-radius: 50%;
       background: var(--green); color: #fff; cursor: pointer;
       display: grid; place-items: center; flex-shrink: 0;
+      -webkit-tap-highlight-color: transparent;
+      touch-action: manipulation;
     }
-    #send:disabled { opacity: 0.4; cursor: default; }
+    #send:disabled { opacity: 0.4; cursor: default; pointer-events: none; }
+    #send:not(:disabled) { pointer-events: auto; }
     #send svg { width: 1.15rem; height: 1.15rem; stroke: #fff; }
 
     .media-list { margin-top: 0.45rem; display: flex; flex-direction: column; gap: 0.3rem; }
@@ -376,7 +379,7 @@
       <p id="typing"></p>
       <form id="composer" autocomplete="off">
         <span class="char-ghost" id="charGhost" aria-hidden="true"></span>
-        <textarea id="message" rows="1" maxlength="600" placeholder="Escribe tu mensaje..." enterkeyhint="send"></textarea>
+        <textarea id="message" rows="1" maxlength="600" placeholder="Escribe tu mensaje..." enterkeyhint="send" inputmode="text" autocomplete="off" autocorrect="on" autocapitalize="sentences"></textarea>
         
         <button type="button" id="voiceToggle" title="Voz de Apsara on/off" aria-label="Voz">🔇</button>
         <button type="submit" id="send" aria-label="Enviar" disabled>
@@ -1501,8 +1504,17 @@
 
     function setBusy(on, mode) {
       busy = on;
-      sendBtn.disabled = on || !message.value.trim();
-      message.disabled = on;
+      try {
+        sendBtn.disabled = on || !String(message.value || '').trim();
+      } catch (e) {
+        sendBtn.disabled = !!on;
+      }
+      // No deshabilitar el textarea en móvil: en Android a veces no se re-habilita bien
+      try {
+        if (on) message.setAttribute('readonly', 'readonly');
+        else message.removeAttribute('readonly');
+      } catch (e2) {}
+      message.disabled = false;
       typing.innerHTML = on
         ? '<span class="loading-dots" aria-label="Cargando"><span></span><span></span><span></span></span>'
         : '';
@@ -1989,26 +2001,94 @@
       }
     }
 
-    message.addEventListener('input', function () {
+    /** Estado del botón enviar (Android: input a veces no basta) */
+    function refreshSendState() {
+      try {
+        var has = !!(message.value && String(message.value).trim());
+        sendBtn.disabled = !!busy || !has;
+      } catch (err) {}
+    }
+
+    function onComposerInput() {
       updateCharGhost();
-      if (message.value.length > 0) activarPantallaGris();
+      if (message.value && message.value.length > 0) activarPantallaGris();
       message.style.height = 'auto';
       message.style.height = Math.min(message.scrollHeight, 128) + 'px';
-      sendBtn.disabled = busy || !message.value.trim();
+      refreshSendState();
+    }
+
+    /** Envío unificado: clic, touch, Enter, tecla Enviar de Android */
+    function triggerSend(e) {
+      if (e) {
+        try {
+          e.preventDefault();
+          e.stopPropagation();
+        } catch (err) {}
+      }
+      if (busy) return;
+      if (!(message.value && String(message.value).trim())) {
+        refreshSendState();
+        return;
+      }
+      enviar();
+    }
+
+    message.addEventListener('input', onComposerInput);
+    message.addEventListener('keyup', onComposerInput);
+    message.addEventListener('change', onComposerInput);
+    message.addEventListener('compositionend', onComposerInput);
+    message.addEventListener('paste', function () {
+      setTimeout(onComposerInput, 0);
     });
+
     message.addEventListener('keydown', function (e) {
-      if (e.key.length === 1 || e.key === 'Backspace' || e.key === 'Enter') {
-        if (message.value.length > 0 || e.key.length === 1) activarPantallaGris();
+      var key = e.key || '';
+      var code = e.keyCode || e.which || 0;
+      if (key.length === 1 || key === 'Backspace' || key === 'Enter' || code === 13) {
+        if ((message.value && message.value.length > 0) || key.length === 1) activarPantallaGris();
       }
-      if (e.key === 'Enter' && !e.shiftKey) {
+      // Enter = enviar (no Shift+Enter). Android / Chrome: key o keyCode 13
+      if ((key === 'Enter' || code === 13) && !e.shiftKey) {
         e.preventDefault();
-        enviar();
+        triggerSend(e);
       }
     });
+
+    // Algunos teclados Android disparan keypress en lugar de keydown
+    message.addEventListener('keypress', function (e) {
+      var code = e.keyCode || e.which || 0;
+      if ((e.key === 'Enter' || code === 13) && !e.shiftKey) {
+        e.preventDefault();
+        triggerSend(e);
+      }
+    });
+
     form.addEventListener('submit', function (e) {
       e.preventDefault();
-      enviar();
+      e.stopPropagation();
+      triggerSend(e);
+      return false;
     });
+
+    // Clic / toque en el botón (además del submit del form)
+    sendBtn.addEventListener('click', function (e) {
+      triggerSend(e);
+    });
+    sendBtn.addEventListener(
+      'touchend',
+      function (e) {
+        if (busy || !(message.value && String(message.value).trim())) return;
+        triggerSend(e);
+      },
+      { passive: false }
+    );
+
+    // Por si el teclado virtual cambia el valor sin input
+    setInterval(function () {
+      if (!busy) refreshSendState();
+    }, 800);
+
+    refreshSendState();
     
     /* Despertar SearXNG al abrir el chat (Render free) — el usuario no nota nada */
     function despertarSearx() {
