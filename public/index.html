@@ -1899,7 +1899,7 @@
           options: ['ayuda'],
         });
         return;
-      }       } else if (
+      } else if (
         /^(dame la descarga|descarga el chat|exportar chat|descargar|descarga|exportar)$/.test(qn.trim()) ||
         (/dame la descarga|quiero la descarga|exportar (el )?chat|todo el chat/.test(qn) &&
           !/(word|excel|csv|txt|ppt|powerpoint)/.test(qn))
@@ -2070,23 +2070,15 @@
       return false;
     });
 
-    // Clic / toque en el botón (además del submit del form)
+    // Clic en el botón (submit del form también llama triggerSend)
     sendBtn.addEventListener('click', function (e) {
       triggerSend(e);
     });
-    sendBtn.addEventListener(
-      'touchend',
-      function (e) {
-        if (busy || !(message.value && String(message.value).trim())) return;
-        triggerSend(e);
-      },
-      { passive: false }
-    );
 
-    // Por si el teclado virtual cambia el valor sin input
+    // Sincronizar botón si el teclado virtual cambia el valor
     setInterval(function () {
       if (!busy) refreshSendState();
-    }, 800);
+    }, 1000);
 
     refreshSendState();
     
