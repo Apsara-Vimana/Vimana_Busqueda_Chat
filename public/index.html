@@ -2079,7 +2079,7 @@
           return;
         }
         // Búsquedas web / IA pueden tardar más (SearXNG frío + respuesta)
-        var isWebQ = /busca(r)? por internet|busca(r)? en (la )?web|searxng|vinculos|vínculos|enlaces de internet/i.test(q);
+        var isWebQ = /busca(r)? por internet|busca(r)? en (la )?web|searxng|vinculos|vínculos|enlaces de internet|dame los links|links github|repositorios github|herramientas PC/i.test(q);
         var t1 = isWebQ ? 90000 : 55000;
         var t2 = isWebQ ? 60000 : 40000;
         var res = await fetchOnce(t1, false);
